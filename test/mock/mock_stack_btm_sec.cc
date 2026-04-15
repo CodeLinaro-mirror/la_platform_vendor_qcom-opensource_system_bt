@@ -318,3 +318,7 @@ void btm_sec_update_session_key_size(uint16_t hci_handle, uint8_t key_size) {
 void btm_simple_pair_complete(uint8_t* p) {
   mock_function_count_map[__func__]++;
 }
+uint8_t btm_sec_get_min_enc_key_size() {
+  mock_function_count_map[__func__]++;
+  return MIN_KEY_SIZE_DEFAULT;
+}
