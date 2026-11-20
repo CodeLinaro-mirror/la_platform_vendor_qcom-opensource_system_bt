@@ -125,12 +125,12 @@ if test "$WITH_ZLIB" != "no"; then
 fi
 AC_SUBST(Z_LIB)
 
-AC_ARG_ENABLE([static],
-        [  --enable-static Statically link vendor image],
+AC_ARG_ENABLE([static-link],
+        [  --enable-static-link Statically link vendor image],
         [case "${enableval}" in
             yes) static=true ;;
             no)  static=false ;;
-            *) AC_MSG_ERROR([bad value ${enableval} for --enable-static]) ;;
+            *) AC_MSG_ERROR([bad value ${enableval} for --enable-static-link]) ;;
         esac],[wlan=false])
 
 AM_CONDITIONAL([USING_STATIC_LINK], [test x$static = xtrue])
