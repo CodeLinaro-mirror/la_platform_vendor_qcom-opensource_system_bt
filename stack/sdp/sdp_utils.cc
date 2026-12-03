@@ -402,24 +402,37 @@ void sdpu_release_ccb(tCONN_CB* p_ccb) {
  *
  ******************************************************************************/
 uint8_t* sdpu_build_attrib_seq(uint8_t* p_out, uint16_t* p_attr,
-                               uint16_t num_attrs) {
-  uint16_t xx;
+                               uint16_t num_attrs, uint16_t& bytes_left) {
+  int content_len, header_len;
+
+  /* If no attributes, assume a 4-byte wildcard */
+  if (!p_attr) {
+    content_len = 5;
+  } else {
+    content_len = num_attrs * 3;
+  }
 
   /* First thing is the data element header. See if the length fits 1 byte */
-  /* If no attributes, assume a 4-byte wildcard */
-  if (!p_attr)
-    xx = 5;
-  else
-    xx = num_attrs * 3;
+  if (content_len > 255) {
+    header_len = 3;
+  } else {
+    header_len = 2;
+  }
 
-  if (xx > 255) {
+  if (bytes_left < content_len + header_len) {
+    DCHECK(0) << "SDP: No space for attrib seq";
+    return p_out;
+  }
+  bytes_left -= (header_len + content_len);
+
+  if (content_len > 255) {
     UINT8_TO_BE_STREAM(p_out,
                        (DATA_ELE_SEQ_DESC_TYPE << 3) | SIZE_IN_NEXT_WORD);
-    UINT16_TO_BE_STREAM(p_out, xx);
+    UINT16_TO_BE_STREAM(p_out, content_len);
   } else {
     UINT8_TO_BE_STREAM(p_out,
                        (DATA_ELE_SEQ_DESC_TYPE << 3) | SIZE_IN_NEXT_BYTE);
-    UINT8_TO_BE_STREAM(p_out, xx);
+    UINT8_TO_BE_STREAM(p_out, content_len);
   }
 
   /* If there are no attributes specified, assume caller wants wildcard */
@@ -429,7 +442,7 @@ uint8_t* sdpu_build_attrib_seq(uint8_t* p_out, uint16_t* p_attr,
     UINT16_TO_BE_STREAM(p_out, 0xFFFF);
   } else {
     /* Loop through and put in all the attributes(s) */
-    for (xx = 0; xx < num_attrs; xx++, p_attr++) {
+    for (uint16_t xx = 0; xx < num_attrs; xx++, p_attr++) {
       UINT8_TO_BE_STREAM(p_out, (UINT_DESC_TYPE << 3) | SIZE_TWO_BYTES);
       UINT16_TO_BE_STREAM(p_out, *p_attr);
     }
@@ -1156,15 +1169,33 @@ uint16_t sdpu_get_attrib_entry_len(tSDP_ATTRIBUTE* p_attr) {
  ******************************************************************************/
 uint8_t* sdpu_build_partial_attrib_entry(uint8_t* p_out, tSDP_ATTRIBUTE* p_attr,
                                          uint16_t len, uint16_t* offset) {
-  uint8_t* p_attr_buff =
-      (uint8_t*)osi_malloc(sizeof(uint8_t) * SDP_MAX_ATTR_LEN);
-  sdpu_build_attrib_entry(p_attr_buff, p_attr);
-
   uint16_t attr_len = sdpu_get_attrib_entry_len(p_attr);
+
+  if (p_attr->len > SDP_MAX_ATTR_LEN) {
+    SDP_TRACE_ERROR("%s attr payload len %d exceeds SDP_MAX_ATTR_LEN", __func__,
+                    p_attr->len);
+    return p_out;
+  }
+
+  uint8_t* p_attr_buff = (uint8_t*)osi_malloc(attr_len);
+  if (p_attr_buff == nullptr) {
+    SDP_TRACE_ERROR("%s Failed to allocate buffer for attribute entry",
+                    __func__);
+    return p_out;
+  }
+
+  sdpu_build_attrib_entry(p_attr_buff, p_attr);
 
   if (len > SDP_MAX_ATTR_LEN) {
     SDP_TRACE_ERROR("%s len %d exceeds SDP_MAX_ATTR_LEN", __func__, len);
     len = SDP_MAX_ATTR_LEN;
+  }
+
+  if (*offset >= attr_len) {
+    SDP_TRACE_ERROR("%s invalid offset %d for attr_len %d", __func__, *offset,
+                    attr_len);
+    osi_free(p_attr_buff);
+    return p_out;
   }
 
   size_t len_to_copy =

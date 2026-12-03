@@ -25,6 +25,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "bt_target.h"
 
 #include "bt_common.h"
@@ -433,16 +435,18 @@ bool SDP_AddAttribute(uint32_t handle, uint16_t attr_id, uint8_t attr_type,
       p_attr->type = attr_type;
       p_attr->len = attr_len;
 
-      if (p_rec->free_pad_ptr + attr_len >= SDP_MAX_PAD_LEN) {
+      if (attr_len > SDP_MAX_ATTR_LEN ||
+          p_rec->free_pad_ptr + attr_len >= SDP_MAX_PAD_LEN) {
         /* do truncate only for text string type descriptor */
         if (attr_type == TEXT_STR_DESC_TYPE) {
+          uint32_t max_allowed_len = std::min<uint32_t>(
+              SDP_MAX_ATTR_LEN, SDP_MAX_PAD_LEN - p_rec->free_pad_ptr);
           SDP_TRACE_WARNING(
               "SDP_AddAttribute: attr_len:%d too long. truncate to (%d)",
-              attr_len, SDP_MAX_PAD_LEN - p_rec->free_pad_ptr);
+              attr_len, max_allowed_len);
 
-          attr_len = SDP_MAX_PAD_LEN - p_rec->free_pad_ptr;
-          p_val[SDP_MAX_PAD_LEN - p_rec->free_pad_ptr] = '\0';
-          p_val[SDP_MAX_PAD_LEN - p_rec->free_pad_ptr + 1] = '\0';
+          attr_len = max_allowed_len;
+          if (attr_len > 0) p_val[attr_len - 1] = '\0';
         } else
           attr_len = 0;
       }
